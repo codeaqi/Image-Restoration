@@ -1,0 +1,111 @@
+# coding: utf-8
+# ============================================
+# SwinIR 彩色图像去噪训练配置
+# 噪声级别: 15/25/50
+# ============================================
+
+# 任务名称，会作为输出目录名
+task: swinir_denoising_color_15
+
+# 模型类型: plain | plain2(两个输入)
+model: plain
+
+# GPU 配置
+gpu_ids: [0]  # 单卡训练使用 [0]
+dist: false   # 是否使用分布式训练
+
+# 图像通道数: 1(灰度) | 3(彩色)
+n_channels: 3
+
+# ============================================
+# 路径配置
+# ============================================
+path:
+  root: experiments/denoising  # 输出根目录
+  pretrained_netG: null        # 预训练模型路径
+  pretrained_netE: null        # 预训练 EMA 模型路径
+
+# ============================================
+# 数据集配置
+# ============================================
+datasets:
+  # 训练数据集
+  train:
+    name: train_dataset
+    dataset_type: dncnn  # 数据集类型
+    dataroot_H: datasets/trainsets/trainH  # 高质量图像路径
+    dataroot_L: null  # 低质量图像路径(去噪任务不需要)
+
+    H_size: 128     # 训练 patch 大小
+    sigma: 15       # 训练噪声级别: 15 | 25 | 50
+    sigma_test: 15  # 测试噪声级别
+
+    dataloader_shuffle: true
+    dataloader_num_workers: 0  # Windows 建议设为 0
+    dataloader_batch_size: 1   # 根据显存调整
+
+  # 测试数据集
+  test:
+    name: test_dataset
+    dataset_type: dncnn
+    dataroot_H: datasets/testsets/McMaster  # 测试图像路径
+    dataroot_L: null
+
+    sigma: 15
+    sigma_test: 15
+
+# ============================================
+# 网络结构配置 (SwinIR)
+# ============================================
+netG:
+  net_type: swinir
+  upscale: 1           # 上采样倍数(去噪任务为1)
+  in_chans: 3          # 输入通道数
+  img_size: 128        # 输入图像大小
+  window_size: 8       # Transformer 窗口大小
+  img_range: 1.0       # 图像范围
+  depths: [6, 6, 6, 6, 6, 6]      # 每个阶段的 block 数量
+  embed_dim: 180                  # 嵌入维度
+  num_heads: [6, 6, 6, 6, 6, 6]   # 每个阶段的注意力头数
+  mlp_ratio: 2                    # MLP 隐藏层倍数
+  upsampler: null                 # 上采样方式: pixelshuffle | null
+  resi_connection: 1conv          # 残差连接方式: 1conv | 3conv
+
+  init_type: default  # 初始化方式
+
+# ============================================
+# 训练配置
+# ============================================
+train:
+  # 损失函数
+  G_lossfn_type: charbonnier  # l1 | l2 | ssim | charbonnier
+  G_lossfn_weight: 1.0
+  G_charbonnier_eps: 1.0e-9
+
+  # EMA (指数移动平均)
+  E_decay: 0.999  # 设为 0 禁用
+
+  # 优化器
+  G_optimizer_type: adam
+  G_optimizer_lr: 2.0e-4     # 学习率
+  G_optimizer_wd: 0          # 权重衰减
+  G_optimizer_clipgrad: null
+  G_optimizer_reuse: true
+
+  # 学习率调度器
+  G_scheduler_type: MultiStepLR
+  G_scheduler_milestones: [800000, 1200000, 1400000, 1500000, 1600000]
+  G_scheduler_gamma: 0.5
+
+  # 正则化(未使用)
+  G_regularizer_orthstep: null
+  G_regularizer_clipstep: null
+
+  # 模型加载严格模式
+  G_param_strict: true
+  E_param_strict: true
+
+  # 检查点设置
+  checkpoint_test: 5000   # 每 N 步测试一次
+  checkpoint_save: 5000   # 每 N 步保存一次
+  checkpoint_print: 200   # 每 N 步打印一次
